@@ -181,6 +181,16 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance}
 .toast[hidden]{display:block!important;opacity:0;pointer-events:none;transform:translate(-50%,-8px)}
 .toast b{font-family:var(--display);color:var(--gold)}
 .sec{display:flex;flex-direction:column;gap:16px;padding-block:16px}
+.authwrap{min-height:100vh;display:flex;flex-direction:column;justify-content:center;gap:20px;padding-block:32px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.brand .mark{width:76px;height:76px;border-radius:50%;background:var(--gold);color:var(--goldInk);display:flex;align-items:center;justify-content:center;box-shadow:0 5px 0 var(--goldShadow)}
+.brand h1{font-size:32px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bar);border:1px solid var(--barline);border-radius:14px;padding:4px}
+.tabs button{min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-weight:600;font-size:14px}
+.tabs button.on{background:var(--gold);color:var(--goldInk)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;font-weight:600;color:var(--muted)}
+.autherr{background:#3A1A14;border:1px solid #C2543F;color:#FFD6CC;border-radius:12px;padding:10px 12px;font-size:14px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -200,9 +210,10 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance}
   </main>
 </div>
 
-<nav class="nav" aria-label="Main">
+<nav class="nav" id="nav" aria-label="Main">
   <div class="in">
     <button type="button" data-nav="map" id="navMap" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span>Map</span></button>
+    <button type="button" data-nav="history" id="navHistory"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span>History</span></button>
     <button type="button" data-nav="log" class="fab" aria-label="Log a catch"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     <button type="button" data-nav="profile" id="navProfile"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Profile</span></button>
   </div>
@@ -267,43 +278,106 @@ const ICON = {
   fishsm:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12c3-5 9-6 14-2l4-3v10l-4-3c-5 4-11 3-14-2z"/></svg>'
 };
 
-/* ---------- Shared feed setup ----------
-   Paste your Supabase Project URL and anon public key here to turn on the shared feed.
-   Leave them empty and the app runs in device-only mode (posts stay on this phone). */
+/* ---------- Supabase setup ----------
+   Paste your Supabase Project URL and anon (publishable) key here to turn on
+   accounts, saved history and the shared river feeds. Run supabase.sql first.
+   Leave them empty and the app runs in device-only mode with no login. */
 const CONFIG = {
   SUPABASE_URL: "",
   SUPABASE_ANON_KEY: ""
 };
+const configured = ()=>!!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
+const sbBase = ()=>CONFIG.SUPABASE_URL.replace(/\/+$/,"");
 
-/* ---------- Storage: Supabase when configured, this-device fallback otherwise ---------- */
+/* ---------- Login: Supabase email + password ---------- */
+const auth = {
+  session: lsGet("ffq.session", null),
+  async call(path, body){
+    const r=await fetch(sbBase()+"/auth/v1/"+path, {method:"POST", headers:{apikey:CONFIG.SUPABASE_ANON_KEY, "Content-Type":"application/json"}, body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){ const e=new Error(j.msg||j.error_description||j.message||("Request failed ("+r.status+")")); e.code=j.error_code||j.code||j.error; e.status=r.status; throw e; }
+    return j;
+  },
+  keep(j){
+    const u=j.user||{};
+    this.session={access_token:j.access_token, refresh_token:j.refresh_token, expires_at:Date.now()+(j.expires_in||3600)*1000,
+      user:{id:u.id, email:u.email||"", name:((u.user_metadata||{}).angler||"").slice(0,24)}};
+    lsSet("ffq.session", this.session);
+  },
+  async signIn(email, password){ this.keep(await this.call("token?grant_type=password", {email, password})); },
+  async signUp(email, password, angler){
+    const j=await this.call("signup", {email, password, data:{angler}});
+    if(!j.access_token){ const e=new Error("confirm"); e.code="confirm_required"; throw e; }
+    this.keep(j);
+  },
+  async token(){
+    if(!this.session) return null;
+    if(Date.now() > this.session.expires_at - 60000){
+      try{ this.keep(await this.call("token?grant_type=refresh_token", {refresh_token:this.session.refresh_token})); }
+      catch(e){ if(e.status===400||e.status===401||e.status===403){ this.clear(); location.reload(); } throw e; }
+    }
+    return this.session.access_token;
+  },
+  clear(){ this.session=null; try{ localStorage.removeItem("ffq.session"); }catch(e){} },
+  signOut(){
+    const t=this.session && this.session.access_token; this.clear();
+    if(t) fetch(sbBase()+"/auth/v1/logout", {method:"POST", headers:{apikey:CONFIG.SUPABASE_ANON_KEY, Authorization:"Bearer "+t}}).catch(()=>{});
+  }
+};
+function authMessage(e){
+  const c=(e&&e.code)||""; const m=(e&&e.message)||"";
+  if(c==="confirm_required") return "Your account was created, but Supabase is still set to require email confirmation. In Supabase, open Authentication, then Sign In / Providers, then Email, turn off Confirm email, and sign in again.";
+  if(c==="invalid_credentials"||/invalid login/i.test(m)) return "That email and password don't match an account. Check them, or create an account.";
+  if(c==="user_already_exists"||c==="email_exists"||/already registered/i.test(m)) return "An account with that email already exists. Sign in instead.";
+  if(c==="weak_password"||/password/i.test(m)) return "Use a password with at least 6 characters.";
+  if(c==="email_not_confirmed") return "This email hasn't been confirmed. Turn off Confirm email in Supabase, or confirm it from your inbox, then sign in.";
+  if(c==="validation_failed"||/email/i.test(m)) return "Enter a valid email address.";
+  if(e instanceof TypeError) return "Couldn't reach the server. Check your internet connection and try again.";
+  return m || "Something went wrong. Try again.";
+}
+
+/* ---------- Storage: Supabase when signed in, this-device fallback otherwise ---------- */
 const localListeners = new Set();
 function refreshFeeds(){ localListeners.forEach(f=>f()); }
 const store = {
   mode:"local", uid:null,
   async init(){
+    if(configured() && auth.session){ this.mode="shared"; this.uid=auth.session.user.id; return; }
     let id=lsGet("ffq.uid",null);
     if(!id){ id="a_"+Math.random().toString(36).slice(2,12)+Date.now().toString(36); lsSet("ffq.uid",id); }
-    this.uid=id;
-    this.mode = CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY ? "shared" : "local";
+    this.uid=id; this.mode="local";
   },
-  async loadProgress(){ return lsGet("ffq.progress",null); },
-  async saveProgress(p){ lsSet("ffq.progress",p); },
   async api(path, opts){
     opts=opts||{};
-    const key=CONFIG.SUPABASE_ANON_KEY;
-    const r=await fetch(CONFIG.SUPABASE_URL.replace(/\/+$/,"")+"/rest/v1/"+path, {
+    const token=await auth.token();
+    const r=await fetch(sbBase()+"/rest/v1/"+path, {
       method:opts.method||"GET", body:opts.body,
-      headers:Object.assign({apikey:key, Authorization:"Bearer "+key, "Content-Type":"application/json"}, opts.headers||{})
+      headers:Object.assign({apikey:CONFIG.SUPABASE_ANON_KEY, Authorization:"Bearer "+token, "Content-Type":"application/json"}, opts.headers||{})
     });
     if(!r.ok) throw new Error("http "+r.status);
     return r.status===200 ? r.json() : null;
   },
-  fromRow(r){ return {_id:r.id, river:r.river, species:r.species, length:r.length, sun:r.sun, weather:r.weather, temp:r.temp, fly:r.fly, photo:r.photo, uid:r.uid, angler:r.angler, xp:r.xp, createdAt:r.created_at}; },
+  async loadProgress(){
+    if(this.mode==="shared"){
+      const rows=await this.api("profiles?select=progress&id=eq."+encodeURIComponent(this.uid));
+      return rows && rows[0] ? rows[0].progress : null;
+    }
+    return lsGet("ffq.progress",null);
+  },
+  async saveProgress(p){
+    if(this.mode==="shared"){
+      await this.api("profiles", {method:"POST", headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
+        body:JSON.stringify({id:this.uid, progress:p, updated_at:new Date().toISOString()})});
+      return;
+    }
+    lsSet("ffq.progress",p);
+  },
+  fromRow(r){ return {_id:r.id, river:r.river, species:r.species, length:r.length, sun:r.sun, weather:r.weather, temp:r.temp, fly:r.fly, photo:r.photo, uid:r.user_id, angler:r.angler, xp:r.xp, createdAt:r.created_at}; },
   async addPost(post){
     if(this.mode==="shared"){
       await this.api("posts",{method:"POST", headers:{Prefer:"return=minimal"}, body:JSON.stringify({
         river:post.river, species:post.species, length:post.length, sun:post.sun, weather:post.weather, temp:post.temp,
-        fly:post.fly, photo:post.photo, uid:post.uid, angler:post.angler, xp:post.xp, created_at:post.createdAt})});
+        fly:post.fly, photo:post.photo, angler:post.angler, xp:post.xp, created_at:post.createdAt})});
       refreshFeeds(); return;
     }
     const all=lsGet("ffq.posts",[]); all.unshift(Object.assign({_id:String(Date.now())},post));
@@ -320,15 +394,15 @@ const store = {
     return ()=>{ alive=false; localListeners.delete(run); if(t) clearInterval(t); };
   },
   watchRiver(river, cb){ return this.watch("posts?select=*&river=eq."+encodeURIComponent(river)+"&order=created_at.desc&limit=60", p=>p.river===river, cb); },
-  watchMine(cb){ return this.watch("posts?select=*&uid=eq."+encodeURIComponent(this.uid)+"&order=created_at.desc&limit=100", ()=>true, cb); }
+  watchMine(cb){ return this.watch("posts?select=*&user_id=eq."+encodeURIComponent(this.uid)+"&order=created_at.desc&limit=200", p=>p.uid===this.uid, cb); }
 };
-function getName(){ return lsGet("ffq.name",""); }
+function getName(){ return (auth.session && auth.session.user.name) || lsGet("ffq.name",""); }
 function initials(n){ n=String(n||"").trim(); if(!n) return "?"; const p=n.split(/\s+/); return (p[0][0]+(p.length>1?p[p.length-1][0]:"")).toUpperCase(); }
 
 /* ---------- State ---------- */
 const blankProgress = ()=>({xp:0, explored:{}, posted:{}, species:{}, big20:0, big30:0, catches:0});
 let prog = blankProgress();
-let view = {screen:"map", river:null, filter:"all", confirmCheckin:false, gpsMsg:""};
+let view = {screen:"map", river:null, filter:"all", hfilter:"all", confirmCheckin:false, gpsMsg:"", authMode:"signin", authErr:"", authBusy:false, authEmail:"", authName:""};
 let feed = null, feedUnsub = null, mine = null, mineUnsub = null;
 let log = null;
 function newLog(river){ return {river: river || firstExplored(), species:"", len:16, sun:50, weather:0, temp:50, fly:"", flyOther:"", photo:"", busy:false, err:""}; }
@@ -451,13 +525,13 @@ function renderRiver(){
     <button type="button" class="btn" data-action="log-here">${ICON.cam} Log a catch here</button>
   </div>`;
 }
-function postCard(p){
+function postCard(p, inHistory){
   const s=SP[p.species]; const tier=lengthTier(p.length);
   const photo = typeof p.photo==="string" && /^data:image\/(jpeg|png|webp);base64,/.test(p.photo) ? `<img src="${p.photo}" alt="${esc(s.name)} caught on the ${esc((RIVER[p.river]||{}).name||"")}">` : ICON.fish;
   return `<article class="post th ${s.id}">
     <div class="ph">${photo}<div class="len">${esc(Math.round(+p.length||0))} in</div></div>
     <div class="body">
-      <div class="who"><div class="av" aria-hidden="true" style="display:flex;align-items:center;justify-content:center;color:var(--accentText);font-weight:700;font-size:13px">${esc(initials(p.angler))}</div><div style="flex:1;min-width:0"><div class="sp">${esc(s.name)}</div><div class="small" style="color:var(--label)"><span>${p.uid===store.uid?"You":esc(p.angler||"Angler")}</span> · ${ago(+p.createdAt||Date.now())}</div></div>${tier?`<div class="bdg">${tier}+ INCHES</div>`:""}</div>
+      <div class="who"><div class="av" aria-hidden="true" style="display:flex;align-items:center;justify-content:center;color:var(--accentText);font-weight:700;font-size:13px">${esc(initials(p.angler))}</div><div style="flex:1;min-width:0"><div class="sp">${esc(s.name)}</div><div class="small" style="color:var(--label)">${inHistory?`${esc((RIVER[p.river]||{}).name||"")} · ${esc(new Date(+p.createdAt||Date.now()).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}))}`:`<span>${p.uid===store.uid?"You":esc(p.angler||"Angler")}</span> · ${ago(+p.createdAt||Date.now())}`}</div></div>${tier?`<div class="bdg">${tier}+ INCHES</div>`:""}</div>
       <div class="cond"><div><span>Fly</span> ${esc(p.fly||"—")}</div><div><span>Sun</span> ${esc(sunLabel(p.sun))}</div><div><span>Weather</span> ${esc(WEATHER[+p.weather]||"—")}</div><div><span>Temp</span> ${esc(Math.round(+p.temp||0))}°F</div></div>
     </div>
   </article>`;
@@ -516,8 +590,8 @@ function renderLog(){
       </div>
       <div class="postbar">
         ${L.err?`<div class="small" style="color:#FFD0C2;text-align:center">${esc(L.err)}</div>`:""}
-        <button type="submit" class="btn" ${L.busy?"disabled":""}>${L.busy?"Posting…":"Certify and post catch"}${preview&&!L.busy?` <span style="opacity:.8">+${preview.total} XP</span>`:""}</button>
-        <div class="small" style="color:var(--label);text-align:center">Choosing your species certifies the catch and posts it to the ${esc(RIVER[L.river].short)} feed.</div>
+        <button type="submit" class="btn" ${L.busy?"disabled":""}>${L.busy?"Saving…":"Save catch"}${preview&&!L.busy?` <span style="opacity:.8">+${preview.total} XP</span>`:""}</button>
+        <div class="small" style="color:var(--label);text-align:center">Saves the catch to your history and posts it to the ${esc(RIVER[L.river].short)} feed. Choosing your species certifies it.</div>
       </div>
     </form>
   </div>`;
@@ -530,7 +604,7 @@ function updateLogLive(){
   const wv=$("#wxVal"); if(wv) wv.textContent=WEATHER[L.weather];
   const tv=$("#tempVal"); if(tv) tv.textContent=L.temp+"°F";
   const b=document.querySelector("#logForm button[type=submit]");
-  if(b && L.species && !L.busy){ b.innerHTML=`Certify and post catch <span style="opacity:.8">+${scoreCatch(prog,L.species,L.len).total} XP</span>`; }
+  if(b && L.species && !L.busy){ b.innerHTML=`Save catch <span style="opacity:.8">+${scoreCatch(prog,L.species,L.len).total} XP</span>`; }
 }
 function compressPhoto(file){
   return new Promise((resolve,reject)=>{
@@ -553,7 +627,7 @@ async function submitLog(){
   const post = {river:L.river, species:L.species, length:+L.len, sun:+L.sun, weather:+L.weather, temp:+L.temp, fly:fly.slice(0,40), photo:L.photo||"", uid:store.uid||"", angler:getName(), xp:score.total, createdAt:Date.now()};
   L.busy=true; L.err=""; render();
   try{ await store.addPost(post); }
-  catch(e){ L.busy=false; L.err = "Couldn't post your catch. Check your connection and try again."; render(); return; }
+  catch(e){ L.busy=false; L.err = "Couldn't save your catch. Check your connection and try again."; render(); return; }
   const before=levelOf(prog.xp);
   prog.xp+=score.total; prog.catches=(prog.catches||0)+1;
   prog.species=Object.assign({},prog.species,{[L.species]:(prog.species[L.species]||0)+1});
@@ -563,7 +637,7 @@ async function submitLog(){
   prog.posted=Object.assign({},prog.posted,{[L.river]:true});
   await commit();
   const lvlUp = levelOf(prog.xp)>before;
-  toast(score.lines.map(l=>`${esc(l[0])} <b>+${l[1]}</b>`).join(" · ")+(lvlUp?` · <b>Level ${levelOf(prog.xp)}!</b>`:"")+(firstOpen?" · Feed unlocked":""));
+  toast(score.lines.map(l=>`${esc(l[0])} <b>+${l[1]}</b>`).join(" · ")+(lvlUp?` · <b>Level ${levelOf(prog.xp)}!</b>`:"")+(firstOpen?" · Feed unlocked":"")+" · Saved to history");
   const river=L.river; log=null; go("river",river);
 }
 
@@ -573,7 +647,6 @@ function renderProfile(){
   const got=SPECIES.filter(s=>prog.species[s.id]).length;
   const sb=SPECIES.map(s=>{ const n=prog.species[s.id]||0; return `<div class="sbadge th ${n?s.id+" got":""}"><span class="ic">${ICON.fishsm}</span><span>${s.chip}</span><span class="small" style="font-weight:500">${n?"×"+n:"Not yet"}</span></div>`; }).join("");
   const pips=(n)=>{ const shown=Math.max(5,Math.ceil(n/5)*5); return Array.from({length:Math.min(shown,20)},(_,i)=>`<i class="${i<n?"":"empty"}"></i>`).join(""); };
-  const mineList = mine===null ? '<div class="muted">Loading…</div>' : (mine.length? mine.slice(0,10).map(p=>{ const s=SP[p.species]; if(!s) return ""; return `<div class="th ${s.id}" style="display:flex;align-items:center;gap:12px;background:var(--tpanel);border:1px solid var(--border);border-radius:14px;padding:10px 12px"><span class="dot" style="background:var(--accent);width:12px;height:12px"></span><div style="flex:1;min-width:0"><b>${esc(s.name)}</b> · ${esc(Math.round(+p.length||0))} in<div class="small" style="color:var(--label)">${esc((RIVER[p.river]||{}).name||"")} · ${ago(+p.createdAt||Date.now())}</div></div><b style="font-family:var(--display);color:var(--accent)">+${esc(+p.xp||0)}</b></div>`; }).join("") : '<div class="muted">No catches yet. Your log fills in as you post.</div>');
   const nextRiver = RIVERS.find(r=>!prog.explored[r.id]);
   return `<div class="pad sec">
     <div class="card" style="display:flex;align-items:center;gap:16px">
@@ -588,9 +661,65 @@ function renderProfile(){
       <div class="bigb"><div class="tile" style="background:#7C5CF0"><b>30+</b><span>inches</span></div><div style="flex:1;min-width:0"><b>30+ inches ×${prog.big30||0}</b><div class="small muted">30 inches and up</div><div class="pips">${pips(prog.big30||0)}</div></div><b style="font-family:var(--display);color:#FFC96B">+300</b></div>
     </div>
     ${nextRiver?`<div class="notice"><b>Next up:</b> explore the ${esc(nextRiver.short)} for +50 XP, clear its fog and open a new feed.</div>`:`<div class="notice"><b>All 5 waters explored.</b> Keep chasing badges.</div>`}
-    <div class="stack"><h3 style="font-size:18px">Your catches</h3>${mineList}</div>
+    <button type="button" class="btn ghost" data-nav="history">See your catch history (${prog.catches||0})</button>
+    ${store.mode==="shared"?`<div class="card stack"><h3 style="font-size:16px">Account</h3><div class="small muted">Signed in as <span style="color:var(--ink)">${esc(auth.session.user.email)}</span></div><button type="button" class="btn ghost" data-action="signout">Sign out</button></div>`:""}
     <div class="card"><h3 style="font-size:16px;margin-bottom:10px">How XP works</h3><div class="xprules">
       <span>Explore a new water</span><b>+50</b><span>Catch 20 in or under</span><b>+25</b><span>Catch over 20, under 30</span><b>+200</b><span>Catch 30 in or more</span><b>+300</b><span>First of a species</span><b>+100</b><span class="muted">Bonuses stack. New level every</span><b>500</b></div></div>
+  </div>`;
+}
+
+/* ---------- Login screen ---------- */
+function renderLogin(){
+  const up = view.authMode==="signup";
+  return `<div class="pad authwrap th">
+    <div class="brand"><span class="mark">${ICON.fishsm.replace('width="24" height="24"','width="40" height="40"')}</span><h1>Fly Fishing Quest</h1><p class="muted" style="margin:0">Explore Washington's rivers, log your catches and level up.</p></div>
+    <div class="card stack">
+      <div class="tabs" role="group" aria-label="Account">
+        <button type="button" class="${up?"":"on"}" data-action="auth-mode" data-mode="signin" aria-pressed="${!up}">Sign in</button>
+        <button type="button" class="${up?"on":""}" data-action="auth-mode" data-mode="signup" aria-pressed="${up}">Create account</button>
+      </div>
+      <form id="authForm" class="stack" novalidate>
+        ${up?`<div class="field"><label for="authName">Angler name</label><input class="txt" id="authName" maxlength="24" autocomplete="nickname" placeholder="Shown on your posts" value="${esc(view.authName)}" required></div>`:""}
+        <div class="field"><label for="authEmail">Email</label><input class="txt" id="authEmail" type="email" autocomplete="email" inputmode="email" value="${esc(view.authEmail)}" required></div>
+        <div class="field"><label for="authPass">Password</label><input class="txt" id="authPass" type="password" minlength="6" autocomplete="${up?"new-password":"current-password"}" required>${up?'<span class="small muted">At least 6 characters.</span>':""}</div>
+        ${view.authErr?`<div class="autherr" role="alert">${esc(view.authErr)}</div>`:""}
+        <button type="submit" class="btn" ${view.authBusy?"disabled":""}>${view.authBusy?(up?"Creating account…":"Signing in…"):(up?"Create account":"Sign in")}</button>
+      </form>
+    </div>
+  </div>`;
+}
+async function submitAuth(){
+  const up=view.authMode==="signup";
+  const email=($("#authEmail").value||"").trim(), pass=$("#authPass").value||"";
+  const name=up ? ($("#authName").value||"").trim().slice(0,24) : "";
+  view.authEmail=email; if(up) view.authName=name;
+  if(up && !name){ view.authErr="Add an angler name. It's shown on your posts."; render(); return; }
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ view.authErr="Enter a valid email address."; render(); return; }
+  if(pass.length<6){ view.authErr="Use a password with at least 6 characters."; render(); return; }
+  view.authBusy=true; view.authErr=""; render();
+  try{ up ? await auth.signUp(email,pass,name) : await auth.signIn(email,pass); }
+  catch(e){ view.authBusy=false; view.authErr=authMessage(e); if(e.code==="confirm_required") view.authMode="signin"; render(); return; }
+  view.authBusy=false;
+  await startGame();
+}
+
+/* ---------- History screen ---------- */
+function renderHistory(){
+  const head = `<div class="topbar pad"><h1>Catch history</h1></div>`;
+  if(mine===null) return head+`<div class="pad"><div class="card">Loading your catches…</div></div>`;
+  const all = mine.filter(p=>SP[p.species]);
+  if(!all.length) return head+`<div class="pad stack"><div class="card stack"><h2 style="font-size:20px">No catches saved yet</h2><p class="muted" style="margin:0">Explore a river, log a fish and tap Save catch. Every catch you save shows up here with its photo, conditions and fly.</p><button type="button" class="btn" data-nav="log">${ICON.cam} Log a catch</button></div></div>`;
+  const rivers = RIVERS.filter(r=>all.some(p=>p.river===r.id));
+  if(view.hfilter!=="all" && !rivers.some(r=>r.id===view.hfilter)) view.hfilter="all";
+  const shown = view.hfilter==="all" ? all : all.filter(p=>p.river===view.hfilter);
+  const xp = shown.reduce((a,p)=>a+(+p.xp||0),0);
+  const biggest = shown.reduce((m,p)=>Math.max(m,+p.length||0),0);
+  const chips = [`<button type="button" class="fchip ${view.hfilter==="all"?"on":""}" data-action="hfilter" data-f="all" aria-pressed="${view.hfilter==="all"}">All waters</button>`]
+    .concat(rivers.map(r=>`<button type="button" class="fchip ${view.hfilter===r.id?"on":""}" data-action="hfilter" data-f="${r.id}" aria-pressed="${view.hfilter===r.id}">${esc(r.short)}</button>`)).join("");
+  return head+`<div class="pad stack">
+    <div class="stats"><div class="stat"><b>${shown.length}</b><span>catches</span></div><div class="stat"><b>${Math.round(biggest)}"</b><span>biggest</span></div><div class="stat"><b>${xp.toLocaleString()}</b><span>XP earned</span></div></div>
+    ${rivers.length>1?`<div class="filters" role="group" aria-label="Filter by water">${chips}</div>`:""}
+    <div class="stack">${shown.map(p=>postCard(p,true)).join("")}</div>
   </div>`;
 }
 
@@ -599,6 +728,7 @@ function go(screen, river){
   view.screen=screen; if(river!==undefined) view.river=river;
   view.confirmCheckin=false; view.gpsMsg="";
   if(screen!=="river") view.filter="all";
+  if(screen!=="history") view.hfilter="all";
   if(screen==="log" && !log) log=newLog(view.river);
   subscribe(); render(); window.scrollTo(0,0);
 }
@@ -607,12 +737,15 @@ function subscribe(){
   const want = view.screen==="river" && riverState(view.river)==="open" ? "r:"+view.river : "";
   if(want!==subKey){ if(feedUnsub){feedUnsub();feedUnsub=null;} feed=null; subKey=want;
     if(want) feedUnsub=store.watchRiver(view.river, d=>{ feed=d||[]; if(view.screen==="river") { render(); } }); }
-  if(view.screen==="profile" && !mineUnsub){ mineUnsub=store.watchMine(d=>{ mine=d||[]; if(view.screen==="profile") render(); }); }
+  if(view.screen==="history" && !mineUnsub){ mineUnsub=store.watchMine(d=>{ mine=d||[]; if(view.screen==="history") render(); }); }
 }
 function render(){
   const el=$("#screen");
-  el.innerHTML = view.screen==="river"?renderRiver():view.screen==="log"?renderLog():view.screen==="profile"?renderProfile():renderMap();
+  const login = view.screen==="login";
+  $("#hud").hidden = login; $("#nav").hidden = login;
+  el.innerHTML = login?renderLogin():view.screen==="river"?renderRiver():view.screen==="log"?renderLog():view.screen==="profile"?renderProfile():view.screen==="history"?renderHistory():renderMap();
   $("#navMap").classList.toggle("on",view.screen==="map"||view.screen==="river");
+  $("#navHistory").classList.toggle("on",view.screen==="history");
   $("#navProfile").classList.toggle("on",view.screen==="profile");
 }
 
@@ -652,6 +785,9 @@ document.addEventListener("click", e=>{
   else if(act==="checkin-yes") explore(view.river,"manual");
   else if(act==="log-here"){ log=newLog(view.river); go("log"); }
   else if(act==="filter"){ view.filter=a.dataset.f; render(); }
+  else if(act==="hfilter"){ view.hfilter=a.dataset.f; render(); }
+  else if(act==="auth-mode"){ view.authMode=a.dataset.mode; view.authErr=""; render(); }
+  else if(act==="signout"){ auth.signOut(); location.reload(); }
   else if(act==="log-species"){ log.species=a.dataset.sp; log.err=""; render(); }
   else if(act==="log-fly"){ log.fly=a.dataset.fly; render(); }
   else if(act==="log-river"){ log.river=a.dataset.river; render(); }
@@ -673,16 +809,29 @@ document.addEventListener("change", async e=>{
   try{ log.photo=await compressPhoto(f); log.err=""; }catch(err){ log.err="That file isn't a photo we can read. Try a JPG or PNG."; }
   render();
 });
-document.addEventListener("submit", e=>{ if(e.target.id==="logForm"){ e.preventDefault(); if(!log.busy) submitLog(); } });
+document.addEventListener("submit", e=>{
+  if(e.target.id==="logForm"){ e.preventDefault(); if(!log.busy) submitLog(); }
+  else if(e.target.id==="authForm"){ e.preventDefault(); if(!view.authBusy) submitAuth(); }
+});
 
 /* ---------- Boot ---------- */
-(async function boot(){
-  renderHud(); render();
+async function startGame(){
   await store.init();
-  const saved = await store.loadProgress();
-  if(saved) prog = Object.assign(blankProgress(), saved);
+  let saved=null;
+  try{ saved = await store.loadProgress(); }catch(e){ toast("Couldn't load your saved progress. Check your connection."); }
+  if(!saved && store.mode==="shared"){
+    const local=lsGet("ffq.progress",null);           // first sign-in: carry over device-only progress
+    if(local){ saved=local; try{ await store.saveProgress(local); }catch(e){} }
+  }
+  prog = Object.assign(blankProgress(), saved||{});
   shownLevel = levelOf(prog.xp);
+  if(mineUnsub){ mineUnsub(); mineUnsub=null; } mine=null;
+  renderHud(); go("map");
+}
+(async function boot(){
+  if(configured() && !auth.session){ view.screen="login"; render(); return; }
   renderHud(); render();
+  await startGame();
 })();
 })();
 </script>

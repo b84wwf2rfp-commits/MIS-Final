@@ -21,22 +21,21 @@ Species: steelhead, coho salmon, chinook salmon, cutthroat trout, rainbow trout,
 ## How it's built
 
 - One file, `index.html`: plain HTML, CSS and JavaScript with no build step.
-- Hosted on GitHub Pages.
-- Shared posts live in a Supabase table (`supabase.sql`), read and written through Supabase's REST API.
-- Each player's XP, badges and explored rivers are saved in the browser (`localStorage`).
-- GPS uses the browser Geolocation API, which needs `https` (GitHub Pages provides it).
+- Screens: Login, Map, River feed, Log a catch (with a **Save catch** button), History and Profile.
+- With Supabase set up, players sign in with email and password. Saved catches go to the `posts` table, and each player's XP, badges and explored rivers go to `profiles`, so progress follows the account to any device.
+- Without Supabase, the app runs in device-only mode: no login, and everything is saved in the browser (`localStorage`).
+- Hosted on GitHub Pages; it also runs by opening `index.html` directly.
 
-## Turning on the shared feed
+## Setting up Supabase (login, history and shared feeds)
 
 1. Create a free project at https://supabase.com.
-2. Open **SQL Editor**, paste the contents of `supabase.sql`, and click **Run**.
-3. Open **Project Settings > API** and copy the **Project URL** and the **anon public** key.
-4. Paste both into the `CONFIG` block near the top of the script in `index.html` and push.
-
-Without those two values the app runs in device-only mode: everything works, but posts stay on that phone.
+2. Open **SQL Editor**, paste the contents of `supabase.sql`, and click **Run**. This creates the `profiles` and `posts` tables with row level security.
+3. Open **Authentication > Sign In / Providers > Email**, turn off **Confirm email**, and save. Players can then sign in right after creating an account.
+4. Open **Project Settings > API** and copy the **Project URL** and the **anon** (publishable) key. Never use the service_role (secret) key in the app.
+5. Paste both into the `CONFIG` block near the top of the script in `index.html` and push.
 
 ## Known limits (class project scope)
 
-- Anyone with the link can post; there are no accounts or moderation.
+- Anyone can create an account and post; there is no moderation.
 - A catch is "certified" by the angler choosing a species.
 - Progress is tied to one browser; clearing site data resets it.

@@ -1,8 +1,35 @@
--- Fly Fishing Quest: shared catch feed
--- Paste this into Supabase > SQL Editor > New query, then click Run.
+-- Fly Fishing Quest: Supabase setup
+-- 1. Paste this whole file into Supabase > SQL Editor > New query, then click Run.
+-- 2. Turn off email confirmation: Authentication > Sign In / Providers > Email >
+--    switch off "Confirm email" > Save. (This can't be set from SQL.)
 
+-- Each player's XP, badges and explored rivers (one row per account)
+create table if not exists public.profiles (
+  id          uuid primary key references auth.users(id) on delete cascade,
+  progress    jsonb not null default '{}'::jsonb,
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "Players read their own progress" on public.profiles;
+create policy "Players read their own progress" on public.profiles
+  for select to authenticated using (id = (select auth.uid()));
+
+drop policy if exists "Players create their own progress" on public.profiles;
+create policy "Players create their own progress" on public.profiles
+  for insert to authenticated with check (id = (select auth.uid()));
+
+drop policy if exists "Players update their own progress" on public.profiles;
+create policy "Players update their own progress" on public.profiles
+  for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
+
+grant select, insert, update on public.profiles to authenticated;
+
+-- Every saved catch. Your history is your own rows; river feeds read everyone's.
 create table if not exists public.posts (
   id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
   created_at  bigint not null,
   river       text not null check (river in ('solduc','puget','yakima','spokane','granderonde')),
   species     text not null check (species in ('steelhead','coho','chinook','cutthroat','rainbow','brown','brook')),
@@ -12,20 +39,21 @@ create table if not exists public.posts (
   temp        int  check (temp between 0 and 120),
   fly         text check (char_length(fly) <= 40),
   photo       text check (char_length(photo) <= 250000),
-  uid         text not null check (char_length(uid) <= 64),
   angler      text not null check (char_length(angler) between 1 and 24),
   xp          int
 );
 
 create index if not exists posts_river_time on public.posts (river, created_at desc);
-create index if not exists posts_uid_time   on public.posts (uid, created_at desc);
+create index if not exists posts_user_time  on public.posts (user_id, created_at desc);
 
 alter table public.posts enable row level security;
 
-drop policy if exists "Anyone can read posts" on public.posts;
-create policy "Anyone can read posts" on public.posts for select using (true);
+drop policy if exists "Signed-in players read catches" on public.posts;
+create policy "Signed-in players read catches" on public.posts
+  for select to authenticated using (true);
 
-drop policy if exists "Anyone can add posts" on public.posts;
-create policy "Anyone can add posts" on public.posts for insert with check (true);
+drop policy if exists "Players save their own catches" on public.posts;
+create policy "Players save their own catches" on public.posts
+  for insert to authenticated with check (user_id = (select auth.uid()));
 
-grant select, insert on public.posts to anon;
+grant select, insert on public.posts to authenticated;
