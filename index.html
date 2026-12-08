@@ -230,7 +230,9 @@ const RIVERS = [
   {id:"puget", name:"Puget Sound", short:"Puget Sound", x:118, y:345, pts:[[47.60,-122.40],[47.95,-122.40],[47.25,-122.55],[48.20,-122.55]]},
   {id:"yakima", name:"Yakima River", short:"Yakima", x:210, y:427, pts:[[46.85,-120.48],[47.05,-120.65],[47.20,-120.95],[46.60,-120.50],[46.30,-119.70]]},
   {id:"spokane", name:"Spokane River", short:"Spokane", x:338, y:345, pts:[[47.69,-117.45],[47.67,-117.15],[47.80,-117.80],[47.90,-118.10]]},
-  {id:"granderonde", name:"Grande Ronde River", short:"Grande Ronde", x:350, y:464, pts:[[46.08,-116.98],[46.03,-117.25],[45.95,-117.45]]}
+  {id:"granderonde", name:"Grande Ronde River", short:"Grande Ronde", x:350, y:464, pts:[[46.08,-116.98],[46.03,-117.25],[45.95,-117.45]]},
+  {id:"columbia", name:"Columbia River", short:"Columbia", x:278, y:327, pts:[[48.61,-118.06],[48.09,-119.78],[47.42,-120.31],[46.95,-119.99],[46.55,-119.45],[46.23,-119.15],[45.69,-121.88],[45.62,-122.67],[46.14,-122.94],[46.30,-124.04]]},
+  {id:"snake", name:"Snake River", short:"Snake", x:295, y:446, pts:[[46.42,-117.05],[46.65,-117.79],[46.58,-118.03],[46.59,-118.22],[46.25,-118.88],[46.20,-119.03]]}
 ];
 const RIVER = Object.fromEntries(RIVERS.map(r=>[r.id,r]));
 const SPECIES = [
@@ -445,7 +447,7 @@ function mapSvg(){
       <text x="${lx}" y="${r.y+(r.id==="granderonde"?32:27)}" text-anchor="${anchor}" font-family="Inter,sans-serif" font-size="12" font-weight="${open?600:500}" fill="${open?"#F2F7F5":"#A9C4C9"}" stroke="#07161B" stroke-width="3" paint-order="stroke">${esc(r.short)}</text>
     </g>`;
   }).join("");
-  return `<svg class="map" viewBox="0 230 390 290" role="img" aria-label="Map of Washington. ${exploredCount()} of 5 waters explored; fog covers the rest.">
+  return `<svg class="map" viewBox="0 230 390 290" role="img" aria-label="Map of Washington. ${exploredCount()} of ${RIVERS.length} waters explored; fog covers the rest.">
     <defs>
       <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
       <mask id="fogm"><rect x="0" y="0" width="390" height="844" fill="#fff"/>${holes}</mask>
@@ -454,7 +456,8 @@ function mapSvg(){
     <rect x="0" y="0" width="390" height="844" fill="#0B2229"/>
     <g transform="translate(0 60)">
       <path d="${LAND}" fill="#1D4D55" stroke="#2D6A73" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M340 190 C330 215,300 245,278 267 C255 280,230 290,218 307 C225 322,240 330,233 342 C240 360,255 375,265 391 C268 405,262 414,261 418" fill="none" stroke="#2E8FC0" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+      <path d="M340 190 C330 215,300 245,278 267 C255 280,230 290,218 307 C225 322,240 330,233 342 C240 360,255 375,265 391 C268 405,262 414,261 418 L235 426 L205 433 L179 441 L148 436 L125 440 L112 439 L106 420 L100 401 L75 396 L50 393" fill="none" stroke="#4CC3FF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M364 398 C345 392,330 380,312 382 C295 384,280 392,265 391" fill="none" stroke="#4CC3FF" stroke-width="3" stroke-linecap="round"/>
       <g fill="none" stroke="#4CC3FF" stroke-width="3" stroke-linecap="round">
         <path d="M70 262 C60 258,48 264,36 270 L26 272"/><path d="M169 308 C180 330,195 352,210 367 C230 378,250 385,265 391"/>
         <path d="M365 296 C355 292,348 289,335 285 C322 280,312 278,304 272"/><path d="M322 440 C334 426,346 414,362 404"/>
@@ -478,7 +481,7 @@ function renderMap(){
   }).join("");
   return `<div class="mapwrap">${mapSvg()}</div>
   <div class="pad sec">
-    <div class="chiprow"><span class="pill"><span class="dot" style="background:var(--mint)"></span>${n} of 5 waters explored</span>
+    <div class="chiprow"><span class="pill"><span class="dot" style="background:var(--mint)"></span>${n} of ${RIVERS.length} waters explored</span>
     ${store.mode==="local"?'<span class="pill">Device-only mode: shared feed not set up</span>':""}</div>
     ${n===0?`<div class="notice"><b>Start your quest.</b> Tap a river, then explore it with GPS or check in when you get there. Each new water clears its fog and earns +50 XP.</div>`:""}
     <div class="riverlist">${list}</div>
@@ -660,7 +663,7 @@ function renderProfile(){
       <div class="bigb"><div class="tile" style="background:#B97A12"><b>20+</b><span>inches</span></div><div style="flex:1;min-width:0"><b>20+ inches ×${prog.big20||0}</b><div class="small muted">Over 20, under 30</div><div class="pips">${pips(prog.big20||0)}</div></div><b style="font-family:var(--display);color:#FFC96B">+200</b></div>
       <div class="bigb"><div class="tile" style="background:#7C5CF0"><b>30+</b><span>inches</span></div><div style="flex:1;min-width:0"><b>30+ inches ×${prog.big30||0}</b><div class="small muted">30 inches and up</div><div class="pips">${pips(prog.big30||0)}</div></div><b style="font-family:var(--display);color:#FFC96B">+300</b></div>
     </div>
-    ${nextRiver?`<div class="notice"><b>Next up:</b> explore the ${esc(nextRiver.short)} for +50 XP, clear its fog and open a new feed.</div>`:`<div class="notice"><b>All 5 waters explored.</b> Keep chasing badges.</div>`}
+    ${nextRiver?`<div class="notice"><b>Next up:</b> explore the ${esc(nextRiver.short)} for +50 XP, clear its fog and open a new feed.</div>`:`<div class="notice"><b>All ${RIVERS.length} waters explored.</b> Keep chasing badges.</div>`}
     <button type="button" class="btn ghost" data-nav="history">See your catch history (${prog.catches||0})</button>
     ${store.mode==="shared"?`<div class="card stack"><h3 style="font-size:16px">Account</h3><div class="small muted">Signed in as <span style="color:var(--ink)">${esc(auth.session.user.email)}</span></div><button type="button" class="btn ghost" data-action="signout">Sign out</button></div>`:""}
     <div class="card"><h3 style="font-size:16px;margin-bottom:10px">How XP works</h3><div class="xprules">

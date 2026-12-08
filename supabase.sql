@@ -3,6 +3,11 @@
 -- 2. Turn off email confirmation: Authentication > Sign In / Providers > Email >
 --    switch off "Confirm email" > Save. (This can't be set from SQL.)
 
+-- Already ran an older version of this file? Run just these two lines to allow the
+-- Columbia and Snake rivers on the existing posts table:
+--   alter table public.posts drop constraint if exists posts_river_check;
+--   alter table public.posts add constraint posts_river_check check (river in ('solduc','puget','yakima','spokane','granderonde','columbia','snake'));
+
 -- Each player's XP, badges and explored rivers (one row per account)
 create table if not exists public.profiles (
   id          uuid primary key references auth.users(id) on delete cascade,
@@ -31,7 +36,7 @@ create table if not exists public.posts (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
   created_at  bigint not null,
-  river       text not null check (river in ('solduc','puget','yakima','spokane','granderonde')),
+  river       text not null check (river in ('solduc','puget','yakima','spokane','granderonde','columbia','snake')),
   species     text not null check (species in ('steelhead','coho','chinook','cutthroat','rainbow','brown','brook')),
   length      int  not null check (length between 1 and 60),
   sun         int  check (sun between 0 and 100),
@@ -42,6 +47,10 @@ create table if not exists public.posts (
   angler      text not null check (char_length(angler) between 1 and 24),
   xp          int
 );
+
+alter table public.posts drop constraint if exists posts_river_check;
+alter table public.posts add constraint posts_river_check
+  check (river in ('solduc','puget','yakima','spokane','granderonde','columbia','snake'));
 
 create index if not exists posts_river_time on public.posts (river, created_at desc);
 create index if not exists posts_user_time  on public.posts (user_id, created_at desc);

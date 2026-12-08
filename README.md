@@ -2,7 +2,7 @@
 
 A game-style fly fishing web app for Washington, built for an MIS final project with Claude Code.
 
-Explore five waters (Sol Duc, Puget Sound, Yakima, Spokane, Grande Ronde) to clear the fog on the map, log catches with a photo, species, length, conditions and fly, earn XP and badges, and unlock each river's shared catch feed.
+Explore seven Washington waters (Sol Duc, Puget Sound, Yakima, Spokane, Grande Ronde, and the Washington side of the Columbia and Snake rivers) to clear the fog on the map, log catches with a photo, species, length, conditions and fly, earn XP and badges, and unlock each river's shared catch feed.
 
 ## Game rules
 
