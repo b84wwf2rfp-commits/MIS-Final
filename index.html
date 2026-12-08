@@ -283,8 +283,8 @@ const ICON = {
    accounts, saved history and the shared river feeds. Run supabase.sql first.
    Leave them empty and the app runs in device-only mode with no login. */
 const CONFIG = {
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: ""
+  SUPABASE_URL: "https://tgeitzyhwpiwvcjqoapn.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_jQU-i7g3uCjilh1zQ7aMgw_EewodkIJ"
 };
 const configured = ()=>!!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
 const sbBase = ()=>CONFIG.SUPABASE_URL.replace(/\/+$/,"");
