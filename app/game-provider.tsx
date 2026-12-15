@@ -152,7 +152,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
         xp: score.total,
         created_at: Date.now(),
       });
-      if (error) return { ok: false, error: "Couldn't save your catch. Check your connection and try again." };
+      if (error) {
+        // 23514 = a database check rule refused the row (e.g. the river list in Supabase is out of date).
+        const msg =
+          error.code === "23514"
+            ? `The database doesn't accept catches from the ${RIVER[c.river]?.short ?? "this water"} yet. Update the river list in Supabase (see supabase.sql).`
+            : "Couldn't save your catch. Check your connection and try again.";
+        return { ok: false, error: msg };
+      }
       const before = levelOf(p.xp);
       const firstOpen = !p.posted[c.river];
       const next: Progress = {
