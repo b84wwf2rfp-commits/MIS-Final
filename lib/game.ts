@@ -1,4 +1,4 @@
-// Game data and rules for Fly Fishing Quest. Pure functions only: no React, no network.
+// Game data and rules for Fish on the Fly. Pure functions only: no React, no network.
 
 export type RiverId =
   | "solduc"

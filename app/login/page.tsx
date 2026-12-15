@@ -62,7 +62,7 @@ export default function LoginPage() {
           <span className="mark">
             <FishIcon size={40} />
           </span>
-          <h1>Fly Fishing Quest</h1>
+          <h1>Fish on the Fly</h1>
           <p className="muted" style={{ margin: 0 }}>
             Explore Washington&apos;s rivers, log your catches and level up.
           </p>

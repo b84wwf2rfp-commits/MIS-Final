@@ -1,4 +1,4 @@
--- Fly Fishing Quest: Supabase setup
+-- Fish on the Fly: Supabase setup
 -- 1. Paste this whole file into Supabase > SQL Editor > New query, then click Run.
 -- 2. Turn off email confirmation: Authentication > Sign In / Providers > Email >
 --    switch off "Confirm email" > Save. (This can't be set from SQL.)

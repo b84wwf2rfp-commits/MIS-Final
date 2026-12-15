@@ -1,4 +1,4 @@
-# Fly Fishing Quest
+# Fish on the Fly
 
 A game-style fly fishing web app for Washington, built for an MIS final project with Claude Code.
 

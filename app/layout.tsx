@@ -7,7 +7,7 @@ const display = Fredoka({ subsets: ["latin"], weight: ["500", "600", "700"], var
 const body = Inter({ subsets: ["latin"], variable: "--font-body" });
 
 export const metadata: Metadata = {
-  title: "Fly Fishing Quest",
+  title: "Fish on the Fly",
   description: "Explore Washington's rivers, log your catches and level up.",
 };
 
