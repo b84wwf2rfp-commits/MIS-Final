@@ -52,3 +52,7 @@ Optional: add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_K
 
 - Anyone can create an account and post; there is no moderation.
 - A catch is "certified" by the angler choosing a species.
+
+---
+
+Made for MIS 325
